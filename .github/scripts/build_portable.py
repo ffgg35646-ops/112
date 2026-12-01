@@ -100,7 +100,7 @@ if exist "%SystemRoot%\SysWOW64\regsvr32.exe" (
     set "X86SYS=%SystemRoot%\System32"
 )
 set "REGSVR=%X86SYS%\regsvr32.exe"
-set "MARKER=%X86SYS%\WeightScalePortableRuntime_23_20261201.ok"
+set "MARKER=%X86SYS%\WeightScalePortableRuntime_339FIX1_20261201.ok"
 set "LOG=%~dp0Windows7_Component_Install.log"
 
 if not exist "%MARKER%" goto FIRST_SETUP
