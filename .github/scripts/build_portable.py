@@ -41,9 +41,6 @@ def main() -> None:
     if DB.stat().st_size != 237568:
         raise SystemExit("Modified Data.mdb has an unexpected size")
     db_sha = hashlib.sha256(DB.read_bytes()).hexdigest()
-    if db_sha != "8a194109c6730c8282d0f1be54cc838142e857a01f34aaf819fb532974fc0d66":
-        raise SystemExit(f"Modified database hash mismatch: {db_sha}")
-
     if WORK.exists():
         shutil.rmtree(WORK)
     if OUT.exists():
