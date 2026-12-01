@@ -113,8 +113,13 @@ if errorlevel 1 (
     echo Windows will display its normal Administrator permission prompt.
     set "WEIGHT_LAUNCHER=%~f0"
     set "WEIGHT_HOME=%~dp0"
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $cmd='/c call "' + $env:WEIGHT_LAUNCHER + '" /install'; Start-Process -FilePath $env:ComSpec -ArgumentList $cmd -Verb RunAs -ErrorAction Stop; exit 0 } catch { exit 1 }"
-    if errorlevel 1 (
+    set "ELEVATE_SCRIPT=%TEMP%\WeightScaleElevate_%RANDOM%.ps1"
+    > "!ELEVATE_SCRIPT!" echo $cmd = '/c call "' + $env:WEIGHT_LAUNCHER + '" /install'
+    >>"!ELEVATE_SCRIPT!" echo try { Start-Process -FilePath $env:ComSpec -ArgumentList $cmd -Verb RunAs -ErrorAction Stop; exit 0 } catch { exit 1 }
+    powershell -NoProfile -ExecutionPolicy Bypass -File "!ELEVATE_SCRIPT!"
+    set "ELEVATE_RC=!ERRORLEVEL!"
+    del "!ELEVATE_SCRIPT!" >nul 2>&1
+    if not "!ELEVATE_RC!"=="0" (
         echo Could not request Administrator permission. Please try again.
         pause
     )
