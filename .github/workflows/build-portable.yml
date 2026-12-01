@@ -1,0 +1,55 @@
+name: Build portable weighbridge package
+
+on:
+  push:
+    branches:
+      - portable-github-download
+    paths:
+      - '.github/workflows/build-portable.yml'
+      - '.github/scripts/build_portable.py'
+      - 'portable-src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout portable build branch
+        uses: actions/checkout@v4
+        with:
+          ref: portable-github-download
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Setup Factory extractor
+        run: python -m pip install --disable-pip-version-check --upgrade binary-refinery
+
+      - name: Rebuild modified Access database
+        shell: bash
+        run: |
+          cat portable-src/db.part* | tr -d '\r\n' | base64 --decode | gzip --decompress > Data.mdb
+          test "$(stat -c%s Data.mdb)" = "237568"
+
+      - name: Extract original installer and package portable folder
+        run: python .github/scripts/build_portable.py
+
+      - name: Publish downloadable GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ffgg35646-ops/112
+        shell: bash
+        run: |
+          if gh release view v2.3-portable --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload v2.3-portable dist/Weight-Program-Portable.zip --repo "$REPO" --clobber
+          else
+            gh release create v2.3-portable dist/Weight-Program-Portable.zip --repo "$REPO" --title "برنامج الميزان 2.3 - نسخة محمولة" --notes "Portable build of the original installer with the updated local Access database and the first-run ActiveX registration helper. Original setup2.3.exe remains unchanged." --target portable-github-download
+          fi
+
+      - name: Print release download URL
+        run: echo "https://github.com/ffgg35646-ops/112/releases/download/v2.3-portable/Weight-Program-Portable.zip"
