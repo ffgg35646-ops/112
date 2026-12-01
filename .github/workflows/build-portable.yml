@@ -8,6 +8,7 @@ on:
       - '.github/workflows/build-portable.yml'
       - '.github/scripts/build_portable.py'
       - '.github/scripts/pkware_unpack2.c'
+      - '.github/scripts/launcher.c'
       - 'portable-src/**'
   workflow_dispatch:
 
@@ -22,6 +23,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: portable-github-download
+
+      - name: Install 32-bit Windows launcher compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-i686
+
+      - name: Compile one-click Windows 7 launcher
+        run: i686-w64-mingw32-gcc -O2 -municode -mwindows .github/scripts/launcher.c -o launcher.exe -lshell32 -luser32
 
       - name: Rebuild modified Access database
         shell: bash

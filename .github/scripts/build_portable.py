@@ -14,6 +14,8 @@ INDEX = ROOT / "portable-src" / "index.tsv"
 DECODER = ROOT / "pkware_unpack2"
 WORK = ROOT / ".portable-build"
 OUT = ROOT / "portable"
+PROGRAM = OUT / "ملفات البرنامج"
+LAUNCHER = ROOT / "launcher.exe"
 DIST = ROOT / "dist"
 
 NAMES = [
@@ -35,7 +37,7 @@ NAMES = [
 ]
 
 def main() -> None:
-    for required in (INSTALLER, DB, INDEX, DECODER):
+    for required in (INSTALLER, DB, INDEX, DECODER, LAUNCHER):
         if not required.is_file():
             raise SystemExit(f"Required build input missing: {required}")
     if DB.stat().st_size != 237568:
@@ -47,6 +49,7 @@ def main() -> None:
         shutil.rmtree(OUT)
     WORK.mkdir(parents=True)
     OUT.mkdir(parents=True)
+    PROGRAM.mkdir(parents=True)
     DIST.mkdir(exist_ok=True)
 
     with INDEX.open("r", encoding="utf-8", newline="") as f:
@@ -69,12 +72,12 @@ def main() -> None:
         expected = int(row["decompressed"])
         if actual != expected:
             raise SystemExit(f"Payload {number} ({name}) size mismatch: {actual} != {expected}")
-        shutil.copyfile(tmp, OUT / name)
+        shutil.copyfile(tmp, PROGRAM / name)
 
     # The user's modified database replaces the original embedded payload.
-    shutil.copyfile(DB, OUT / "Data.mdb")
+    shutil.copyfile(DB, PROGRAM / "Data.mdb")
 
-    (OUT / "Settings.ini").write_text(
+    (PROGRAM / "Settings.ini").write_text(
         "[Provider]\r\n"
         "ConString=Provider=Microsoft.Jet.OLEDB.4.0;Data Source=Data.mdb;Persist Security Info=False\r\n"
         'DBName="Data.mdb"\r\n'
@@ -298,19 +301,20 @@ if "!RC!"=="0" (
 goto :eof
 """
     launcher_bytes = run_bat.replace("\n", "\r\n").encode("ascii")
-    (OUT / "Run_Weight_Scale.bat").write_bytes(launcher_bytes)
-    (OUT / "تشغيل_الميزان.bat").write_bytes(launcher_bytes)
+    (PROGRAM / "Run_Weight_Scale.bat").write_bytes(launcher_bytes)
+    (PROGRAM / "تشغيل_الميزان.bat").write_bytes(launcher_bytes)
 
     readme = """برنامج الميزان 2.3 — نسخة محمولة بتشغيل تلقائي
 ================================================
 
 طريقة التشغيل للمستخدم:
 1) فك ضغط الملف ZIP كاملًا في سطح المكتب أو المستندات.
-2) اضغط مرتين فقط على Run_Weight_Scale.bat (أو تشغيل_الميزان.bat).
+2) افتح مجلد برنامج_الميزان_محمول واضغط مرتين فقط على تشغيل الميزان.exe الموجود بجوار مجلد ملفات البرنامج.
 3) أول مرة على كل جهاز، سيطلب ويندوز موافقة المسؤول لتجهيز مكونات البرنامج الأصلية. وافق على الرسالة وانتظر فتح البرنامج.
 4) بعد ذلك يفتح البرنامج مباشرة من نفس الملف دون طلب صلاحيات المسؤول كل مرة.
 
 لا يحتاج المستخدم إلى:
+- فتح مجلد ملفات البرنامج أو التعامل مع ملفاته الداخلية.
 - نسخ ملفات DLL أو OCX يدويًا.
 - فتح CMD أو كتابة أوامر.
 - تشغيل regsvr32 يدويًا.
@@ -330,7 +334,7 @@ goto :eof
 
 مهم:
 - فك ضغط كل ملفات ZIP أولًا، ولا تشغل البرنامج من داخل نافذة ZIP.
-- ضع المجلد في سطح المكتب أو المستندات، وليس داخل Program Files.
+- ضع المجلد في سطح المكتب أو المستندات، وليس داخل Program Files. لا تنقل ملف تشغيل الميزان.exe وحده؛ اترك مجلد ملفات البرنامج بجواره.
 - لا تحذف ملفات DLL وOCX وRPT من المجلد.
 - إذا فشل إعداد مكونات ويندوز، سيُنشأ Windows7_Component_Install.log بجانب البرنامج؛ أرسل هذا الملف وصورة رسالة الخطأ.
 - ملفات البرنامج مستخرجة من setup2.3.exe الأصلي. لم يتم تشغيل WS.exe داخل بيئة بناء GitHub.
@@ -340,7 +344,9 @@ goto :eof
 المدير: 2
 المستخدم: 3
 """
-    (OUT / "Readme_Arabic.txt").write_text(readme, encoding="utf-8-sig")
+    (PROGRAM / "Readme_Arabic.txt").write_text(readme, encoding="utf-8-sig")
+
+    shutil.copyfile(LAUNCHER, OUT / "تشغيل الميزان.exe")
 
     required = [
         "WS.exe", "Data.mdb", "CommPortHandler.ocx", "MSCOMM32.OCX",
@@ -348,24 +354,29 @@ goto :eof
         "DAO350.DLL", "MSDERUN.DLL", "Settings.ini", "first.rpt", "second.rpt",
         "Run_Weight_Scale.bat", "تشغيل_الميزان.bat",
     ]
-    missing = [name for name in required if not (OUT / name).is_file()]
+    missing = [name for name in required if not (PROGRAM / name).is_file()]
     if missing:
         raise SystemExit("Portable package missing required files: " + ", ".join(missing))
     if (OUT / "Data.mdb").read_bytes() != DB.read_bytes():
         raise SystemExit("Packaged Data.mdb differs from the modified source")
 
+    if not (OUT / "تشغيل الميزان.exe").is_file():
+        raise SystemExit("Portable launcher executable is missing")
+
     archive = DIST / "Weight-Program-Portable.zip"
     if archive.exists():
         archive.unlink()
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        for path in sorted(OUT.iterdir(), key=lambda p: p.name.lower()):
+        for path in sorted(OUT.rglob("*"), key=lambda p: str(p.relative_to(OUT)).lower()):
             if path.is_file():
-                zf.write(path, arcname=f"برنامج_الميزان_محمول/{path.name}")
+                zf.write(path, arcname=f"برنامج_الميزان_محمول/{path.relative_to(OUT).as_posix()}")
 
     with zipfile.ZipFile(archive) as zf:
         names = set(zf.namelist())
+        if "برنامج_الميزان_محمول/تشغيل الميزان.exe" not in names:
+            raise SystemExit("ZIP verification failed: launcher executable")
         for name in required:
-            if f"برنامج_الميزان_محمول/{name}" not in names:
+            if f"برنامج_الميزان_محمول/ملفات البرنامج/{name}" not in names:
                 raise SystemExit(f"ZIP verification failed: {name}")
     print(f"Portable ZIP created: {archive} ({archive.stat().st_size} bytes)")
     print(f"Included files: {len(list(OUT.iterdir()))}")
