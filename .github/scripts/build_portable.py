@@ -357,7 +357,7 @@ goto :eof
     missing = [name for name in required if not (PROGRAM / name).is_file()]
     if missing:
         raise SystemExit("Portable package missing required files: " + ", ".join(missing))
-    if (OUT / "Data.mdb").read_bytes() != DB.read_bytes():
+    if (PROGRAM / "Data.mdb").read_bytes() != DB.read_bytes():
         raise SystemExit("Packaged Data.mdb differs from the modified source")
 
     if not (OUT / "تشغيل الميزان.exe").is_file():
