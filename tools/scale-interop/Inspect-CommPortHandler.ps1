@@ -99,10 +99,10 @@ public static class ScaleComTypeLibraryReader {
                             info.GetFuncDesc(f, out funcPtr);
                             try {
                                 FUNCDESC func = Marshal.PtrToStructure<FUNCDESC>(funcPtr);
-                                string[] names;
-                                int found;
                                 int maxNames = Math.Max(1, Math.Min(32, func.cParams + 1));
-                                info.GetNames(func.memid, out names, maxNames, out found);
+                                string[] names = new string[maxNames];
+                                int found;
+                                info.GetNames(func.memid, names, maxNames, out found);
                                 var parameters = new List<string>();
                                 for (int n = 1; n < found && n < names.Length; n++) parameters.Add(names[n]);
                                 entry.members.Add(new ScaleComMember {
@@ -123,9 +123,9 @@ public static class ScaleComTypeLibraryReader {
                             info.GetVarDesc(v, out varPtr);
                             try {
                                 VARDESC variable = Marshal.PtrToStructure<VARDESC>(varPtr);
-                                string[] names;
+                                string[] names = new string[1];
                                 int found;
-                                info.GetNames(variable.memid, out names, 1, out found);
+                                info.GetNames(variable.memid, names, 1, out found);
                                 entry.members.Add(new ScaleComMember {
                                     dispid = variable.memid,
                                     name = found > 0 ? names[0] : "",
