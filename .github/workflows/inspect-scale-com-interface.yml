@@ -1,4 +1,4 @@
-name: Inspect scale COM interface (v4)
+name: Inspect scale COM interface (v5)
 
 on:
   workflow_dispatch:
