@@ -21,6 +21,8 @@ public sealed class ScaleComMember {
     public string invokeKind { get; set; }
     public string functionKind { get; set; }
     public string[] parameterNames { get; set; }
+    public string[] parameterTypes { get; set; }
+    public string returnType { get; set; }
     public int parameterCount { get; set; }
 }
 
@@ -104,6 +106,13 @@ public static class ScaleComTypeLibraryReader {
                                 int found;
                                 info.GetNames(func.memid, names, maxNames, out found);
                                 var parameters = new List<string>();
+                                var parameterTypes = new List<string>();
+                                int elementSize = Marshal.SizeOf<ELEMDESC>();
+                                for (int n = 0; n < func.cParams; n++) {
+                                    IntPtr elementPtr = IntPtr.Add(func.lprgelemdescParam, n * elementSize);
+                                    ELEMDESC element = Marshal.PtrToStructure<ELEMDESC>(elementPtr);
+                                    parameterTypes.Add(element.tdesc.vt.ToString());
+                                }
                                 for (int n = 1; n < found && n < names.Length; n++) parameters.Add(names[n]);
                                 entry.members.Add(new ScaleComMember {
                                     dispid = func.memid,
@@ -111,6 +120,8 @@ public static class ScaleComTypeLibraryReader {
                                     invokeKind = func.invkind.ToString(),
                                     functionKind = func.funckind.ToString(),
                                     parameterNames = parameters.ToArray(),
+                                    parameterTypes = parameterTypes.ToArray(),
+                                    returnType = func.elemdescFunc.tdesc.vt.ToString(),
                                     parameterCount = func.cParams
                                 });
                             } finally {
@@ -132,6 +143,8 @@ public static class ScaleComTypeLibraryReader {
                                     invokeKind = "VARIABLE",
                                     functionKind = variable.varkind.ToString(),
                                     parameterNames = new string[0],
+                                    parameterTypes = new string[0],
+                                    returnType = variable.elemdescVar.tdesc.vt.ToString(),
                                     parameterCount = 0
                                 });
                             } finally {
