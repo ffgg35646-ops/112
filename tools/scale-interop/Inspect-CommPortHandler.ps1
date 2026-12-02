@@ -11,127 +11,185 @@ New-Item -ItemType Directory -Force -Path (Split-Path $OutputPath) | Out-Null
 
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 
-public static class NativeTypeLibLoader {
+public sealed class ScaleComMember {
+    public int dispid { get; set; }
+    public string name { get; set; }
+    public string invokeKind { get; set; }
+    public string functionKind { get; set; }
+    public string[] parameterNames { get; set; }
+    public int parameterCount { get; set; }
+}
+
+public sealed class ScaleComImplementedType {
+    public string name { get; set; }
+    public string guid { get; set; }
+    public string flags { get; set; }
+}
+
+public sealed class ScaleComType {
+    public string name { get; set; }
+    public string documentation { get; set; }
+    public string guid { get; set; }
+    public string kind { get; set; }
+    public string flags { get; set; }
+    public int functionCount { get; set; }
+    public int variableCount { get; set; }
+    public List<ScaleComMember> members { get; set; }
+    public List<ScaleComImplementedType> implementedTypes { get; set; }
+}
+
+public sealed class ScaleComLibrary {
+    public string name { get; set; }
+    public string documentation { get; set; }
+    public List<ScaleComType> types { get; set; }
+}
+
+public static class ScaleComTypeLibraryReader {
     [DllImport("oleaut32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
-    public static extern void LoadTypeLibEx(
-        string fileName,
-        int regKind,
-        out ITypeLib typeLib
-    );
+    private static extern void LoadTypeLibEx(string fileName, int regKind, out ITypeLib typeLib);
+
+    public static ScaleComLibrary Read(string path) {
+        ITypeLib library;
+        LoadTypeLibEx(path, 2, out library); // REGKIND_NONE: do not register anything.
+
+        string libName, libDoc, libHelp;
+        int libHelpContext;
+        library.GetDocumentation(-1, out libName, out libDoc, out libHelpContext, out libHelp);
+
+        var report = new ScaleComLibrary {
+            name = libName,
+            documentation = libDoc,
+            types = new List<ScaleComType>()
+        };
+
+        try {
+            for (int index = 0; index < library.GetTypeInfoCount(); index++) {
+                TYPEKIND kind;
+                library.GetTypeInfoType(index, out kind);
+                ITypeInfo info;
+                library.GetTypeInfo(index, out info);
+
+                try {
+                    string name, doc, help;
+                    int helpContext;
+                    info.GetDocumentation(-1, out name, out doc, out helpContext, out help);
+
+                    IntPtr attrPtr;
+                    info.GetTypeAttr(out attrPtr);
+                    try {
+                        TYPEATTR attr = Marshal.PtrToStructure<TYPEATTR>(attrPtr);
+                        var entry = new ScaleComType {
+                            name = name,
+                            documentation = doc,
+                            guid = attr.guid.ToString(),
+                            kind = kind.ToString(),
+                            flags = attr.wTypeFlags.ToString(),
+                            functionCount = attr.cFuncs,
+                            variableCount = attr.cVars,
+                            members = new List<ScaleComMember>(),
+                            implementedTypes = new List<ScaleComImplementedType>()
+                        };
+
+                        for (int f = 0; f < attr.cFuncs; f++) {
+                            IntPtr funcPtr;
+                            info.GetFuncDesc(f, out funcPtr);
+                            try {
+                                FUNCDESC func = Marshal.PtrToStructure<FUNCDESC>(funcPtr);
+                                string[] names;
+                                int found;
+                                int maxNames = Math.Max(1, Math.Min(32, func.cParams + 1));
+                                info.GetNames(func.memid, out names, maxNames, out found);
+                                var parameters = new List<string>();
+                                for (int n = 1; n < found && n < names.Length; n++) parameters.Add(names[n]);
+                                entry.members.Add(new ScaleComMember {
+                                    dispid = func.memid,
+                                    name = found > 0 ? names[0] : "",
+                                    invokeKind = func.invkind.ToString(),
+                                    functionKind = func.funckind.ToString(),
+                                    parameterNames = parameters.ToArray(),
+                                    parameterCount = func.cParams
+                                });
+                            } finally {
+                                info.ReleaseFuncDesc(funcPtr);
+                            }
+                        }
+
+                        for (int v = 0; v < attr.cVars; v++) {
+                            IntPtr varPtr;
+                            info.GetVarDesc(v, out varPtr);
+                            try {
+                                VARDESC variable = Marshal.PtrToStructure<VARDESC>(varPtr);
+                                string[] names;
+                                int found;
+                                info.GetNames(variable.memid, out names, 1, out found);
+                                entry.members.Add(new ScaleComMember {
+                                    dispid = variable.memid,
+                                    name = found > 0 ? names[0] : "",
+                                    invokeKind = "VARIABLE",
+                                    functionKind = variable.varkind.ToString(),
+                                    parameterNames = new string[0],
+                                    parameterCount = 0
+                                });
+                            } finally {
+                                info.ReleaseVarDesc(varPtr);
+                            }
+                        }
+
+                        for (int impl = 0; impl < attr.cImplTypes; impl++) {
+                            int href;
+                            info.GetRefTypeOfImplType(impl, out href);
+                            ITypeInfo refInfo;
+                            info.GetRefTypeInfo(href, out refInfo);
+                            try {
+                                string refName, refDoc, refHelp;
+                                int refHelpContext;
+                                refInfo.GetDocumentation(-1, out refName, out refDoc, out refHelpContext, out refHelp);
+                                IntPtr refAttrPtr;
+                                refInfo.GetTypeAttr(out refAttrPtr);
+                                try {
+                                    TYPEATTR refAttr = Marshal.PtrToStructure<TYPEATTR>(refAttrPtr);
+                                    IMPLTYPEFLAGS implFlags;
+                                    info.GetImplTypeFlags(impl, out implFlags);
+                                    entry.implementedTypes.Add(new ScaleComImplementedType {
+                                        name = refName,
+                                        guid = refAttr.guid.ToString(),
+                                        flags = implFlags.ToString()
+                                    });
+                                } finally {
+                                    refInfo.ReleaseTypeAttr(refAttrPtr);
+                                }
+                            } finally {
+                                if (Marshal.IsComObject(refInfo)) Marshal.ReleaseComObject(refInfo);
+                            }
+                        }
+
+                        report.types.Add(entry);
+                    } finally {
+                        info.ReleaseTypeAttr(attrPtr);
+                    }
+                } finally {
+                    if (Marshal.IsComObject(info)) Marshal.ReleaseComObject(info);
+                }
+            }
+        } finally {
+            if (Marshal.IsComObject(library)) Marshal.ReleaseComObject(library);
+        }
+        return report;
+    }
 }
 '@
 
-$typeLib = $null
-# REGKIND_NONE = 2. This reads the embedded typelib without registering the OCX.
-[NativeTypeLibLoader]::LoadTypeLibEx($OcxPath, 2, [ref]$typeLib)
-
-$libName = $null
-$libDoc = $null
-$helpContext = 0
-$helpFile = $null
-$typeLib.GetDocumentation(-1, [ref]$libName, [ref]$libDoc, [ref]$helpContext, [ref]$helpFile)
-
-$types = @()
-for ($typeIndex = 0; $typeIndex -lt $typeLib.GetTypeInfoCount(); $typeIndex++) {
-  $typeKind = [System.Runtime.InteropServices.ComTypes.TYPEKIND]::TKIND_MAX
-  $typeLib.GetTypeInfoType($typeIndex, [ref]$typeKind)
-
-  $typeInfo = $null
-  $typeLib.GetTypeInfo($typeIndex, [ref]$typeInfo)
-
-  $typeName = $null
-  $typeDoc = $null
-  $typeHelp = 0
-  $typeHelpFile = $null
-  $typeInfo.GetDocumentation(-1, [ref]$typeName, [ref]$typeDoc, [ref]$typeHelp, [ref]$typeHelpFile)
-
-  $attrPtr = [IntPtr]::Zero
-  $typeInfo.GetTypeAttr([ref]$attrPtr)
-  try {
-    $attr = [Runtime.InteropServices.Marshal]::PtrToStructure(
-      $attrPtr,
-      [type][System.Runtime.InteropServices.ComTypes.TYPEATTR]
-    )
-
-    $members = @()
-    for ($functionIndex = 0; $functionIndex -lt $attr.cFuncs; $functionIndex++) {
-      $funcPtr = [IntPtr]::Zero
-      $typeInfo.GetFuncDesc($functionIndex, [ref]$funcPtr)
-      try {
-        $func = [Runtime.InteropServices.Marshal]::PtrToStructure(
-          $funcPtr,
-          [type][System.Runtime.InteropServices.ComTypes.FUNCDESC]
-        )
-        $memberNames = [string[]]@()
-        $memberNameCount = 0
-        $maxNames = [Math]::Max(1, [Math]::Min(32, $func.cParams + 1))
-        $typeInfo.GetNames($func.memid, [ref]$memberNames, $maxNames, [ref]$memberNameCount)
-
-        $members += [ordered]@{
-          dispid = $func.memid
-          name = if ($memberNameCount -gt 0) { $memberNames[0] } else { '' }
-          parameterNames = @($memberNames | Select-Object -Skip 1)
-          invokeKind = $func.invkind.ToString()
-          functionKind = $func.funckind.ToString()
-          parameterCount = $func.cParams
-        }
-      } finally {
-        if ($funcPtr -ne [IntPtr]::Zero) { $typeInfo.ReleaseFuncDesc($funcPtr) }
-      }
-    }
-
-    for ($variableIndex = 0; $variableIndex -lt $attr.cVars; $variableIndex++) {
-      $varPtr = [IntPtr]::Zero
-      $typeInfo.GetVarDesc($variableIndex, [ref]$varPtr)
-      try {
-        $variable = [Runtime.InteropServices.Marshal]::PtrToStructure(
-          $varPtr,
-          [type][System.Runtime.InteropServices.ComTypes.VARDESC]
-        )
-        $memberNames = [string[]]@()
-        $memberNameCount = 0
-        $typeInfo.GetNames($variable.memid, [ref]$memberNames, 1, [ref]$memberNameCount)
-        $members += [ordered]@{
-          dispid = $variable.memid
-          name = if ($memberNameCount -gt 0) { $memberNames[0] } else { '' }
-          invokeKind = 'VARIABLE'
-          variableKind = $variable.varkind.ToString()
-        }
-      } finally {
-        if ($varPtr -ne [IntPtr]::Zero) { $typeInfo.ReleaseVarDesc($varPtr) }
-      }
-    }
-
-    $types += [ordered]@{
-      name = $typeName
-      documentation = $typeDoc
-      guid = $attr.guid.ToString()
-      kind = $typeKind.ToString()
-      flags = $attr.wTypeFlags.ToString()
-      functionCount = $attr.cFuncs
-      variableCount = $attr.cVars
-      implementedTypeCount = $attr.cImplTypes
-      members = @($members | Sort-Object dispid, name)
-    }
-  } finally {
-    if ($attrPtr -ne [IntPtr]::Zero) { $typeInfo.ReleaseTypeAttr($attrPtr) }
-  }
-  [Runtime.InteropServices.Marshal]::ReleaseComObject($typeInfo) | Out-Null
-}
-
-$report = [ordered]@{
+$report = [ScaleComTypeLibraryReader]::Read($OcxPath)
+$result = [ordered]@{
   generatedAtUtc = [DateTime]::UtcNow.ToString('o')
   sourceFile = [System.IO.Path]::GetFileName($OcxPath)
   sourceSha256 = (Get-FileHash -Algorithm SHA256 $OcxPath).Hash
-  typeLibraryName = $libName
-  typeLibraryDocumentation = $libDoc
-  typeLibraryHelpFile = $helpFile
-  types = @($types)
+  typeLibrary = $report
 }
-$report | ConvertTo-Json -Depth 30 | Set-Content -Path $OutputPath -Encoding UTF8
+$result | ConvertTo-Json -Depth 40 | Set-Content -Path $OutputPath -Encoding UTF8
 Write-Host "COM interface report written to $OutputPath"
-Write-Host "Type library: $libName; imported types: $($types.Count)"
-[Runtime.InteropServices.Marshal]::ReleaseComObject($typeLib) | Out-Null
+Write-Host "Type library: $($report.name); imported types: $($report.types.Count)"
