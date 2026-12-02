@@ -12,9 +12,9 @@ New-Item -ItemType Directory -Force -Path (Split-Path $OutputPath) | Out-Null
 $tlbimp = Get-Command tlbimp.exe -ErrorAction SilentlyContinue
 if (-not $tlbimp) {
   $sdkRoots = @(
-    "$env:ProgramFiles(x86)\Microsoft SDKs\Windows",
+    "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows",
     "$env:ProgramFiles\Microsoft SDKs\Windows",
-    "$env:ProgramFiles(x86)\Microsoft Visual Studio"
+    "${env:ProgramFiles(x86)}\Microsoft Visual Studio"
   ) | Where-Object { Test-Path $_ }
 
   foreach ($root in $sdkRoots) {
