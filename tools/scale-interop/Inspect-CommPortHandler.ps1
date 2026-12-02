@@ -9,88 +9,129 @@ $OcxPath = (Resolve-Path $OcxPath).Path
 $OutputPath = [System.IO.Path]::GetFullPath($OutputPath)
 New-Item -ItemType Directory -Force -Path (Split-Path $OutputPath) | Out-Null
 
-$tlbimp = Get-Command tlbimp.exe -ErrorAction SilentlyContinue
-if (-not $tlbimp) {
-  $sdkRoots = @(
-    "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows",
-    "$env:ProgramFiles\Microsoft SDKs\Windows",
-    "${env:ProgramFiles(x86)}\Microsoft Visual Studio"
-  ) | Where-Object { Test-Path $_ }
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 
-  foreach ($root in $sdkRoots) {
-    $candidate = Get-ChildItem -Path $root -Filter tlbimp.exe -File -Recurse -ErrorAction SilentlyContinue |
-      Select-Object -First 1
-    if ($candidate) { $tlbimp = $candidate; break }
-  }
+public static class NativeTypeLibLoader {
+    [DllImport("oleaut32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    public static extern void LoadTypeLibEx(
+        string fileName,
+        int regKind,
+        out ITypeLib typeLib
+    );
 }
-if (-not $tlbimp) {
-  throw 'tlbimp.exe was not found on the Windows runner; cannot safely inspect the embedded COM type library.'
-}
+'@
 
-$interopPath = Join-Path (Split-Path $OutputPath) 'CommPortHandler.Interop.dll'
-& $tlbimp.Source $OcxPath "/out:$interopPath" '/silent'
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $interopPath)) {
-  throw "tlbimp failed with exit code $LASTEXITCODE"
-}
+$typeLib = $null
+# REGKIND_NONE = 2. This reads the embedded typelib without registering the OCX.
+[NativeTypeLibLoader]::LoadTypeLibEx($OcxPath, 2, [ref]$typeLib)
 
-$assembly = [System.Reflection.Assembly]::LoadFrom($interopPath)
-$types = foreach ($type in ($assembly.GetExportedTypes() | Sort-Object FullName)) {
-  $methods = foreach ($method in ($type.GetMethods() | Sort-Object Name, MetadataToken)) {
-    $disp = $method.GetCustomAttributes([System.Runtime.InteropServices.DispIdAttribute], $false) |
-      Select-Object -First 1
-    [ordered]@{
-      name = $method.Name
-      dispid = if ($disp) { $disp.Value } else { $null }
-      returnType = $method.ReturnType.FullName
-      parameters = @($method.GetParameters() | ForEach-Object {
-        [ordered]@{
-          name = $_.Name
-          type = $_.ParameterType.FullName
-          direction = if ($_.IsOut) { 'out' } elseif ($_.ParameterType.IsByRef) { 'ref' } else { 'in' }
-          optional = $_.IsOptional
+$libName = $null
+$libDoc = $null
+$helpContext = 0
+$helpFile = $null
+$typeLib.GetDocumentation(-1, [ref]$libName, [ref]$libDoc, [ref]$helpContext, [ref]$helpFile)
+
+$types = @()
+for ($typeIndex = 0; $typeIndex -lt $typeLib.GetTypeInfoCount(); $typeIndex++) {
+  $typeKind = [System.Runtime.InteropServices.ComTypes.TYPEKIND]::TKIND_MAX
+  $typeLib.GetTypeInfoType($typeIndex, [ref]$typeKind)
+
+  $typeInfo = $null
+  $typeLib.GetTypeInfo($typeIndex, [ref]$typeInfo)
+
+  $typeName = $null
+  $typeDoc = $null
+  $typeHelp = 0
+  $typeHelpFile = $null
+  $typeInfo.GetDocumentation(-1, [ref]$typeName, [ref]$typeDoc, [ref]$typeHelp, [ref]$typeHelpFile)
+
+  $attrPtr = [IntPtr]::Zero
+  $typeInfo.GetTypeAttr([ref]$attrPtr)
+  try {
+    $attr = [Runtime.InteropServices.Marshal]::PtrToStructure(
+      $attrPtr,
+      [type][System.Runtime.InteropServices.ComTypes.TYPEATTR]
+    )
+
+    $members = @()
+    for ($functionIndex = 0; $functionIndex -lt $attr.cFuncs; $functionIndex++) {
+      $funcPtr = [IntPtr]::Zero
+      $typeInfo.GetFuncDesc($functionIndex, [ref]$funcPtr)
+      try {
+        $func = [Runtime.InteropServices.Marshal]::PtrToStructure(
+          $funcPtr,
+          [type][System.Runtime.InteropServices.ComTypes.FUNCDESC]
+        )
+        $memberNames = [string[]]@()
+        $memberNameCount = 0
+        $maxNames = [Math]::Max(1, [Math]::Min(32, $func.cParams + 1))
+        $typeInfo.GetNames($func.memid, [ref]$memberNames, $maxNames, [ref]$memberNameCount)
+
+        $members += [ordered]@{
+          dispid = $func.memid
+          name = if ($memberNameCount -gt 0) { $memberNames[0] } else { '' }
+          parameterNames = @($memberNames | Select-Object -Skip 1)
+          invokeKind = $func.invkind.ToString()
+          functionKind = $func.funckind.ToString()
+          parameterCount = $func.cParams
         }
-      })
+      } finally {
+        if ($funcPtr -ne [IntPtr]::Zero) { $typeInfo.ReleaseFuncDesc($funcPtr) }
+      }
     }
-  }
 
-  $props = foreach ($property in ($type.GetProperties() | Sort-Object Name)) {
-    $disp = $property.GetCustomAttributes([System.Runtime.InteropServices.DispIdAttribute], $false) |
-      Select-Object -First 1
-    [ordered]@{
-      name = $property.Name
-      dispid = if ($disp) { $disp.Value } else { $null }
-      type = $property.PropertyType.FullName
-      readable = [bool]$property.GetMethod
-      writable = [bool]$property.SetMethod
+    for ($variableIndex = 0; $variableIndex -lt $attr.cVars; $variableIndex++) {
+      $varPtr = [IntPtr]::Zero
+      $typeInfo.GetVarDesc($variableIndex, [ref]$varPtr)
+      try {
+        $variable = [Runtime.InteropServices.Marshal]::PtrToStructure(
+          $varPtr,
+          [type][System.Runtime.InteropServices.ComTypes.VARDESC]
+        )
+        $memberNames = [string[]]@()
+        $memberNameCount = 0
+        $typeInfo.GetNames($variable.memid, [ref]$memberNames, 1, [ref]$memberNameCount)
+        $members += [ordered]@{
+          dispid = $variable.memid
+          name = if ($memberNameCount -gt 0) { $memberNames[0] } else { '' }
+          invokeKind = 'VARIABLE'
+          variableKind = $variable.varkind.ToString()
+        }
+      } finally {
+        if ($varPtr -ne [IntPtr]::Zero) { $typeInfo.ReleaseVarDesc($varPtr) }
+      }
     }
-  }
 
-  $events = foreach ($event in ($type.GetEvents() | Sort-Object Name)) {
-    [ordered]@{
-      name = $event.Name
-      handlerType = $event.EventHandlerType.FullName
+    $types += [ordered]@{
+      name = $typeName
+      documentation = $typeDoc
+      guid = $attr.guid.ToString()
+      kind = $typeKind.ToString()
+      flags = $attr.wTypeFlags.ToString()
+      functionCount = $attr.cFuncs
+      variableCount = $attr.cVars
+      implementedTypeCount = $attr.cImplTypes
+      members = @($members | Sort-Object dispid, name)
     }
+  } finally {
+    if ($attrPtr -ne [IntPtr]::Zero) { $typeInfo.ReleaseTypeAttr($attrPtr) }
   }
-
-  $guid = $type.GUID
-  [ordered]@{
-    fullName = $type.FullName
-    guid = if ($guid -and $guid -ne [Guid]::Empty) { $guid.ToString() } else { $null }
-    kind = if ($type.IsInterface) { 'interface' } elseif ($type.IsClass) { 'coclass' } elseif ($type.IsEnum) { 'enum' } else { 'other' }
-    isImport = $type.IsImport
-    methods = @($methods)
-    properties = @($props)
-    events = @($events)
-  }
+  [Runtime.InteropServices.Marshal]::ReleaseComObject($typeInfo) | Out-Null
 }
 
 $report = [ordered]@{
   generatedAtUtc = [DateTime]::UtcNow.ToString('o')
   sourceFile = [System.IO.Path]::GetFileName($OcxPath)
   sourceSha256 = (Get-FileHash -Algorithm SHA256 $OcxPath).Hash
-  interopAssembly = [System.IO.Path]::GetFileName($interopPath)
+  typeLibraryName = $libName
+  typeLibraryDocumentation = $libDoc
+  typeLibraryHelpFile = $helpFile
   types = @($types)
 }
 $report | ConvertTo-Json -Depth 30 | Set-Content -Path $OutputPath -Encoding UTF8
 Write-Host "COM interface report written to $OutputPath"
-Write-Host "Imported type count: $(@($types).Count)"
+Write-Host "Type library: $libName; imported types: $($types.Count)"
+[Runtime.InteropServices.Marshal]::ReleaseComObject($typeLib) | Out-Null
