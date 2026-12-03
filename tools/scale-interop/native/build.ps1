@@ -26,6 +26,9 @@ $cpp = $cpp.Replace('if (m_hWnd && !IsWindow(m_hWnd))', 'if (m_hWnd && !::IsWind
 $cpp = [regex]::Replace($cpp, 'm_openPort\s*\(\s*VARIANT_FALSE\s*\)\s*,?', '')
 $cpp = [regex]::Replace($cpp, 'std::wstring display\s*=\s*m_latestWeight\.empty\(\)\s*\?\s*m_digiNumber\s*:\s*m_latestWeight\s*;', 'std::wstring display = m_latestWeight.empty() ? BstrToWString(m_digiNumber) : m_latestWeight;')
 $cpp = $cpp.Replace('if (!m_weightUnit.IsEmpty())', 'if (m_weightUnit.Length() > 0)')
+$cpp = [regex]::Replace($cpp, 'const DWORD kProbeWindowMs\s*=\s*\d+;', 'const DWORD kProbeWindowMs = 3000;')
+$cpp = $cpp.Replace('dcb.fDtrControl = DTR_CONTROL_ENABLE;', 'dcb.fDtrControl = DTR_CONTROL_DISABLE;')
+$cpp = $cpp.Replace('dcb.fRtsControl = RTS_CONTROL_ENABLE;', 'dcb.fRtsControl = RTS_CONTROL_DISABLE;')
 [System.IO.File]::WriteAllText($cppPath, $cpp, [System.Text.UTF8Encoding]::new($false))
 
 $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
