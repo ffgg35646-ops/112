@@ -2,11 +2,11 @@ import "oaidl.idl";
 import "ocidl.idl";
 
 [
-  uuid(9D47B720-7D47-4CB7-AFC3-5B3A2C3D0901),
+  uuid(95B1237B-EC37-4395-94A0-D32785FEAD43),
   version(1.0),
-  helpstring("CommPortHandler Auto Detect Type Library")
+  helpstring("CommPortHandler")
 ]
-library CommPortHandlerAutoDetect
+library CommPortHandler
 {
   importlib("stdole2.tlb");
 
@@ -77,7 +77,7 @@ library CommPortHandlerAutoDetect
   [
     uuid(6D2B981E-7122-4987-9774-411A96CD46B7),
     control,
-    helpstring("MyComm auto-detect serial scale control")
+    helpstring("MyComm automatic serial scale control")
   ]
   coclass MyComm
   {
