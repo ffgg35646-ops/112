@@ -44,22 +44,29 @@ $command = 'call "{0}" x86 && midl /nologo /env win32 /h CommPortHandler_h.h /ii
 & $env:ComSpec /d /s /c $command
 if ($LASTEXITCODE -ne 0) { throw "Native ActiveX build failed with exit code $LASTEXITCODE" }
 
-$dumpbin = Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') -Filter dumpbin.exe -Recurse |
-  Where-Object { $_.FullName.EndsWith('\bin\Hostx64\x86\dumpbin.exe', [System.StringComparison]::OrdinalIgnoreCase) } |
-  Select-Object -First 1
-if (-not $dumpbin) { throw 'x86 dumpbin.exe was not found in the Visual Studio toolchain.' }
+$msvcRoot = Join-Path $vs 'VC\Tools\MSVC'
+$toolsets = Get-ChildItem $msvcRoot -Directory | Sort-Object Name -Descending
+$dumpbinPath = $null
+foreach ($toolset in $toolsets) {
+  foreach ($relative in @('bin\Hostx64\x86\dumpbin.exe', 'bin\Hostx86\x86\dumpbin.exe', 'bin\Hostx64\x64\dumpbin.exe')) {
+    $candidate = Join-Path $toolset.FullName $relative
+    if (Test-Path $candidate) { $dumpbinPath = $candidate; break }
+  }
+  if ($dumpbinPath) { break }
+}
+if (-not $dumpbinPath) { throw 'dumpbin.exe was not found in the Visual Studio toolchain.' }
 
 $ocxPath = Join-Path $root 'CommPortHandler.ocx'
 if (-not (Test-Path $ocxPath)) { throw 'The OCX output file was not produced.' }
 
-$exports = & $dumpbin.FullName /nologo /exports $ocxPath
+$exports = & $dumpbinPath /nologo /exports $ocxPath
 $exportText = $exports -join [Environment]::NewLine
 $required = @('DllCanUnloadNow', 'DllGetClassObject', 'DllRegisterServer', 'DllUnregisterServer')
 foreach ($symbol in $required) {
   if ($exportText -notmatch [regex]::Escape($symbol)) { throw "Expected COM export missing: $symbol" }
 }
 
-$dependencies = & $dumpbin.FullName /nologo /dependents $ocxPath
+$dependencies = & $dumpbinPath /nologo /dependents $ocxPath
 $dependencyText = $dependencies -join [Environment]::NewLine
 if ($dependencyText -match 'VCRUNTIME140|MSVCP140') {
   throw 'The OCX has a Visual C++ runtime dependency; the portable build must use the static CRT.'
@@ -87,8 +94,12 @@ If control.Interval <> 150 Then WScript.Quit 13
 WScript.Echo "CommPortHandler.MyComm COM activation and property test passed."
 Set control = Nothing
 '@ | Set-Content -Path $smokePath -Encoding ASCII
-& $cscript //nologo $smokePath
-if ($LASTEXITCODE -ne 0) { throw "COM activation/property smoke test failed with exit code $LASTEXITCODE" }
+$smoke = Start-Process -FilePath $cscript -ArgumentList @('//nologo', $smokePath) -PassThru -NoNewWindow
+if (-not $smoke.WaitForExit(20000)) {
+  Stop-Process -Id $smoke.Id -Force
+  throw '32-bit COM activation/property smoke test timed out.'
+}
+if ($smoke.ExitCode -ne 0) { throw "COM activation/property smoke test failed with exit code $($smoke.ExitCode)" }
 
 & $regsvr /u /s $ocxPath
 if ($LASTEXITCODE -ne 0) { throw "32-bit COM unregistration failed with exit code $LASTEXITCODE" }
