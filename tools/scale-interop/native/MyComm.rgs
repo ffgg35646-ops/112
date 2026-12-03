@@ -11,7 +11,7 @@ HKCR
         val ThreadingModel = s 'Apartment'
       }
       'Control' = ''
-      TypeLib = s '{9D47B720-7D47-4CB7-AFC3-5B3A2C3D0901}'
+      TypeLib = s '{95B1237B-EC37-4395-94A0-D32785FEAD43}'
       Version = s '1.0'
     }
   }
