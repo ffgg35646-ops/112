@@ -1,4 +1,4 @@
-LIBRARY "CommPortHandler"
+LIBRARY "CommPortHandler.ocx"
 EXPORTS
     DllCanUnloadNow     PRIVATE
     DllGetClassObject   PRIVATE
