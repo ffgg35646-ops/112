@@ -1,0 +1,4 @@
+#include <windows.h>
+#define IDR_MYCOMM 101
+IDR_MYCOMM REGISTRY "MyComm.rgs"
+1 TYPELIB "CommPortHandler.tlb"
