@@ -1,0 +1,22 @@
+HKCR
+{
+  NoRemove CLSID
+  {
+    ForceRemove {6D2B981E-7122-4987-9774-411A96CD46B7} = s 'CommPortHandler.MyComm'
+    {
+      ProgID = s 'CommPortHandler.MyComm'
+      VersionIndependentProgID = s 'CommPortHandler.MyComm'
+      InprocServer32 = s '%MODULE%'
+      {
+        val ThreadingModel = s 'Apartment'
+      }
+      'Control' = ''
+      TypeLib = s '{9D47B720-7D47-4CB7-AFC3-5B3A2C3D0901}'
+      Version = s '1.0'
+    }
+  }
+  ForceRemove 'CommPortHandler.MyComm' = s 'CommPortHandler.MyComm'
+  {
+    CLSID = s '{6D2B981E-7122-4987-9774-411A96CD46B7}'
+  }
+}
