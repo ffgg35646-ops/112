@@ -5,7 +5,7 @@ Set-Location $root
 # Rehydrate the checked-in compressed C++ source.
 $encoded = (Get-Content (Join-Path $root 'CommPortHandler.cpp.gz.b64') -Raw).Trim()
 $gzipBytes = [Convert]::FromBase64String($encoded)
-$memory = [System.IO.MemoryStream]::new(,$gzipBytes)
+$memory = [System.IO.MemoryStream]::new([byte[]]$gzipBytes)
 $gzip = [System.IO.Compression.GzipStream]::new($memory, [System.IO.Compression.CompressionMode]::Decompress)
 $output = [System.IO.File]::Create((Join-Path $root 'CommPortHandler.cpp'))
 try { $gzip.CopyTo($output) } finally { $output.Dispose(); $gzip.Dispose(); $memory.Dispose() }
