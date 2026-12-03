@@ -10,6 +10,16 @@ $gzip = [System.IO.Compression.GzipStream]::new($memory, [System.IO.Compression.
 $output = [System.IO.File]::Create((Join-Path $root 'CommPortHandler.cpp'))
 try { $gzip.CopyTo($output) } finally { $output.Dispose(); $gzip.Dispose(); $memory.Dispose() }
 
+# Keep the C++ source aligned to the original CommPortHandler type-library identity.
+$cppPath = Join-Path $root 'CommPortHandler.cpp'
+$cpp = [System.IO.File]::ReadAllText($cppPath)
+$cpp = $cpp.Replace('LIBID_CommPortHandlerAutoDetect', 'LIBID_CommPortHandler')
+$cpp = $cpp.Replace('ATL::ATL_DRAWINFO& drawInfo', 'ATL_DRAWINFO& drawInfo')
+$cpp = $cpp.Replace('RECT rc = *drawInfo.prcBounds;', 'RECT rc = { drawInfo.prcBounds->left, drawInfo.prcBounds->top, drawInfo.prcBounds->right, drawInfo.prcBounds->bottom };')
+$cpp = $cpp.Replace('if (m_hWnd && !IsWindow(m_hWnd))', 'if (m_hWnd && !::IsWindow(m_hWnd))')
+$cpp = $cpp.Replace('m_openPort(VARIANT_FALSE), ', '')
+[System.IO.File]::WriteAllText($cppPath, $cpp, [System.Text.UTF8Encoding]::new($false))
+
 $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
 $vswhere = Join-Path $programFilesX86 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found; Visual Studio Build Tools are required.' }
