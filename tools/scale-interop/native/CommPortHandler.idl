@@ -1,0 +1,87 @@
+import "oaidl.idl";
+import "ocidl.idl";
+
+[
+  uuid(95B1237B-EC37-4395-94A0-D32785FEAD43),
+  version(1.0),
+  helpstring("CommPortHandler")
+]
+library CommPortHandler
+{
+  importlib("stdole2.tlb");
+
+  [
+    object,
+    uuid(764DE225-47A1-4AFB-8D7E-1155A17A2961),
+    dual,
+    oleautomation,
+    nonextensible,
+    pointer_default(unique)
+  ]
+  interface _MyComm : IDispatch
+  {
+    [id(1745027087), propget] HRESULT Settings([out, retval] BSTR* value);
+    [id(1745027087), propput] HRESULT Settings([in] BSTR value);
+    [id(1745027086), propget] HRESULT CommPort([out, retval] SHORT* value);
+    [id(1745027086), propput] HRESULT CommPort([in] SHORT value);
+    [id(1745027085), propget] HRESULT InputLen([out, retval] SHORT* value);
+    [id(1745027085), propput] HRESULT InputLen([in] SHORT value);
+    [id(1745027084), propget] HRESULT Interval([out, retval] LONG* value);
+    [id(1745027084), propput] HRESULT Interval([in] LONG value);
+    [id(1745027083), propget] HRESULT Programmed_By([out, retval] BSTR* value);
+    [id(1745027083), propput] HRESULT Programmed_By([in] BSTR value);
+    [id(1745027082), propget] HRESULT OpenPort([out, retval] VARIANT_BOOL* value);
+    [id(1745027082), propput] HRESULT OpenPort([in] VARIANT_BOOL value);
+    [id(1745027081), propget] HRESULT InputData([out, retval] BSTR* value);
+    [id(1745027080), propget] HRESULT WaitBuffer([out, retval] LONG* value);
+    [id(1745027080), propput] HRESULT WaitBuffer([in] LONG value);
+    [id(-517), propget] HRESULT WeightUnit([out, retval] BSTR* value);
+    [id(-517), propput] HRESULT WeightUnit([in] BSTR value);
+    [id(1745027079), propget] HRESULT DigiLen([out, retval] SHORT* value);
+    [id(1745027079), propput] HRESULT DigiLen([in] SHORT value);
+    [id(1745027078), propget] HRESULT BackLedColor([out, retval] OLE_COLOR* value);
+    [id(1745027078), propput] HRESULT BackLedColor([in] OLE_COLOR value);
+    [id(1745027077), propget] HRESULT BorderColor([out, retval] OLE_COLOR* value);
+    [id(1745027077), propput] HRESULT BorderColor([in] OLE_COLOR value);
+    [id(1745027076), propget] HRESULT BackColor([out, retval] OLE_COLOR* value);
+    [id(1745027076), propput] HRESULT BackColor([in] OLE_COLOR value);
+    [id(-512), propget] HRESULT Font([out, retval] IFontDisp** value);
+    [id(-512), propputref] HRESULT Font([in] IFontDisp* value);
+    [id(1745027075), propget] HRESULT LedColor([out, retval] OLE_COLOR* value);
+    [id(1745027075), propput] HRESULT LedColor([in] OLE_COLOR value);
+    [id(-518), propget] HRESULT DiGiNumber([out, retval] BSTR* value);
+    [id(-518), propput] HRESULT DiGiNumber([in] BSTR value);
+    [id(1745027074), propget] HRESULT BeforWeight([out, retval] BSTR* value);
+    [id(1745027074), propput] HRESULT BeforWeight([in] BSTR value);
+    [id(1745027073), propget] HRESULT AfterWeight([out, retval] BSTR* value);
+    [id(1745027073), propput] HRESULT AfterWeight([in] BSTR value);
+    [id(1745027072), propget] HRESULT TimeOut([out, retval] SHORT* value);
+    [id(1745027072), propput] HRESULT TimeOut([in] SHORT value);
+  };
+
+  [
+    uuid(D7CC5390-0266-4432-8DC8-2FD6CF4E9359),
+    helpstring("MyComm Event Interface")
+  ]
+  dispinterface __MyComm
+  {
+    properties:
+    methods:
+      [id(1)] void Getdata([in, out] VARIANT* ReceivedData);
+      [id(2)] void GetWeight([in, out] VARIANT* ReceivedWeight);
+      [id(3)] void CommError([in, out] VARIANT* ErrorDescription);
+      [id(4)] void ChangeState([in, out] VARIANT* State);
+      [id(5)] void Change();
+  };
+
+  [
+    uuid(6D2B981E-7122-4987-9774-411A96CD46B7),
+    control,
+    helpstring("MyComm automatic serial scale control")
+  ]
+  coclass MyComm
+  {
+    [default] interface _MyComm;
+    [default, source] dispinterface __MyComm;
+  };
+};

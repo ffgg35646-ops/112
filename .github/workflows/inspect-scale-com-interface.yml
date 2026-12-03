@@ -1,0 +1,36 @@
+name: Inspect scale COM interface (v5)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/112-scale-interop-replacement
+    paths:
+      - 'CommPortHandler.ocx'
+      - 'tools/scale-interop/**'
+      - '.github/workflows/inspect-scale-com-interface.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect CommPortHandler type library
+        shell: pwsh
+        run: |
+          ./tools/scale-interop/Inspect-CommPortHandler.ps1 -OcxPath ./CommPortHandler.ocx -OutputPath ./scale-interop-report/CommPortHandler.json
+
+      - name: Upload COM interface report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 112-scale-com-interface-report
+          path: |
+            scale-interop-report/CommPortHandler.json
+            scale-interop-report/CommPortHandler.Interop.dll
+          if-no-files-found: warn

@@ -1,0 +1,35 @@
+name: Build legacy scale auto-detect OCX
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/112-scale-interop-replacement
+    paths:
+      - 'tools/scale-interop/native/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build 32-bit ActiveX control
+        shell: pwsh
+        run: ./tools/scale-interop/native/build.ps1
+      - name: Prepare installation package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ./dist | Out-Null
+          Copy-Item ./tools/scale-interop/native/CommPortHandler.ocx ./dist/CommPortHandler.ocx
+          Copy-Item ./tools/scale-interop/native/CommPortHandler.tlb ./dist/CommPortHandler.tlb
+          Copy-Item ./tools/scale-interop/native/Install-AutoDetect-OCX.bat ./dist/Install-AutoDetect-OCX.bat
+      - name: Upload replacement OCX package
+        uses: actions/upload-artifact@v4
+        with:
+          name: 112-CommPortHandler-AutoDetect-x86
+          path: dist/*
+          if-no-files-found: error
