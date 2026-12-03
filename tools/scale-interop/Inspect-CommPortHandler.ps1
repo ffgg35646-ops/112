@@ -47,6 +47,10 @@ public sealed class ScaleComType {
 public sealed class ScaleComLibrary {
     public string name { get; set; }
     public string documentation { get; set; }
+    public string guid { get; set; }
+    public int majorVersion { get; set; }
+    public int minorVersion { get; set; }
+    public string sysKind { get; set; }
     public List<ScaleComType> types { get; set; }
 }
 
@@ -62,9 +66,19 @@ public static class ScaleComTypeLibraryReader {
         int libHelpContext;
         library.GetDocumentation(-1, out libName, out libDoc, out libHelpContext, out libHelp);
 
+        IntPtr libraryAttrPointer;
+        library.GetLibAttr(out libraryAttrPointer);
+        TYPELIBATTR libraryAttr;
+        try { libraryAttr = Marshal.PtrToStructure<TYPELIBATTR>(libraryAttrPointer); }
+        finally { library.ReleaseTLibAttr(libraryAttrPointer); }
+
         var report = new ScaleComLibrary {
             name = libName,
             documentation = libDoc,
+            guid = libraryAttr.guid.ToString(),
+            majorVersion = libraryAttr.wMajorVerNum,
+            minorVersion = libraryAttr.wMinorVerNum,
+            sysKind = libraryAttr.syskind.ToString(),
             types = new List<ScaleComType>()
         };
 
